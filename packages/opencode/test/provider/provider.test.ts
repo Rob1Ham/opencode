@@ -1807,3 +1807,149 @@ test("custom model inherits api.url from models.dev provider", async () => {
     },
   })
 })
+
+test("maple provider is loaded with MAPLE_API_KEY", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("MAPLE_API_KEY", "test-maple-api-key")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      expect(providers["maple"]).toBeDefined()
+      expect(providers["maple"].name).toBe("Maple AI")
+      expect(providers["maple"].options.baseURL).toBe("http://localhost:8080/v1")
+    },
+  })
+})
+
+test("maple provider has expected models", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("MAPLE_API_KEY", "test-maple-api-key")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      expect(providers["maple"]).toBeDefined()
+      
+      // Check that expected models exist
+      const models = Object.keys(providers["maple"].models)
+      expect(models).toContain("llama-3.3-70b")
+      expect(models).toContain("deepseek-r1-0528")
+      expect(models).toContain("gpt-oss-120b")
+      expect(models).toContain("qwen3-coder-480b")
+      expect(models).toContain("qwen2-5-72b")
+      expect(models).toContain("mistral-small-3-1-24b")
+      expect(models).toContain("gemma-3-27b-it")
+    },
+  })
+})
+
+test("maple model uses openai-compatible npm package", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("MAPLE_API_KEY", "test-maple-api-key")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      const model = providers["maple"].models["llama-3.3-70b"]
+      expect(model.api.npm).toBe("@ai-sdk/openai-compatible")
+      expect(model.api.url).toBe("http://localhost:8080/v1")
+    },
+  })
+})
+
+test("maple deepseek model has reasoning capability", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("MAPLE_API_KEY", "test-maple-api-key")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      const deepseek = providers["maple"].models["deepseek-r1-0528"]
+      expect(deepseek.capabilities.reasoning).toBe(true)
+      
+      // Other models should not have reasoning
+      const llama = providers["maple"].models["llama-3.3-70b"]
+      expect(llama.capabilities.reasoning).toBe(false)
+    },
+  })
+})
+
+test("maple image models have attachment capability", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("MAPLE_API_KEY", "test-maple-api-key")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      
+      // Gemma and Mistral models support image input
+      const gemma = providers["maple"].models["gemma-3-27b-it"]
+      expect(gemma.capabilities.attachment).toBe(true)
+      expect(gemma.capabilities.input.image).toBe(true)
+      
+      const mistral = providers["maple"].models["mistral-small-3-1-24b"]
+      expect(mistral.capabilities.attachment).toBe(true)
+      expect(mistral.capabilities.input.image).toBe(true)
+      
+      // Text-only models should not have attachment
+      const llama = providers["maple"].models["llama-3.3-70b"]
+      expect(llama.capabilities.attachment).toBe(false)
+    },
+  })
+})
